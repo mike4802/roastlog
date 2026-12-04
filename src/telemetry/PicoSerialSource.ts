@@ -1,3 +1,4 @@
+import { debugLog } from './debug';
 import type {
   ReadingListener,
   StatusListener,
@@ -136,6 +137,7 @@ export class PicoSerialSource implements TelemetrySource {
   }
 
   private handleLine(line: string) {
+    debugLog('Pico WebSerial', 'line:', line);
     try {
       const parsed = JSON.parse(line) as { temp?: number; unit?: string; error?: string };
       const now = Date.now();

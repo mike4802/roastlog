@@ -1,4 +1,4 @@
-import { Flame, Moon, Sun, Usb, Archive, Coffee, Activity } from 'lucide-react';
+import { Flame, Moon, Sun, Usb, Archive, Coffee, Activity, Bug } from 'lucide-react';
 import type { TelemetrySource, TelemetryStatus, TempUnit } from '../telemetry/types';
 
 export type AppView = 'console' | 'beans' | 'archive';
@@ -15,6 +15,8 @@ interface HeaderProps {
   onToggleUnit: () => void;
   theme: 'tokyo-night' | 'tokyo-day';
   onToggleTheme: () => void;
+  debugEnabled: boolean;
+  onToggleDebug: () => void;
 }
 
 export function Header({
@@ -29,6 +31,8 @@ export function Header({
   onToggleUnit,
   theme,
   onToggleTheme,
+  debugEnabled,
+  onToggleDebug,
 }: HeaderProps) {
   const isConnected = status === 'connected';
   const isConnecting = status === 'connecting';
@@ -141,6 +145,21 @@ export function Header({
           className="h-5 w-px"
           style={{ backgroundColor: 'var(--border-color)' }}
         />
+
+        <button
+          type="button"
+          onClick={onToggleDebug}
+          title={debugEnabled ? 'Disable Telemetry Debug Logs' : 'Enable Telemetry Debug Logs'}
+          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-mono-tabular font-semibold border cursor-pointer transition-colors"
+          style={{
+            backgroundColor: debugEnabled ? 'rgba(224, 175, 104, 0.16)' : 'var(--bg-primary)',
+            borderColor: debugEnabled ? 'var(--accent-yellow)' : 'var(--border-color)',
+            color: debugEnabled ? 'var(--accent-yellow)' : 'var(--text-muted)',
+          }}
+        >
+          <Bug className="w-3.5 h-3.5" />
+          DEBUG
+        </button>
 
         <button
           type="button"

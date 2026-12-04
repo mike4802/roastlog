@@ -12,6 +12,10 @@ import {
 } from './telemetry/AlogReplaySource';
 import { PicoSerialSource } from './telemetry/PicoSerialSource';
 import { Phidget1048Source } from './telemetry/Phidget1048Source';
+import {
+  isDebugTelemetryEnabled,
+  setDebugTelemetryEnabled,
+} from './telemetry/debug';
 import type { TelemetrySource, TelemetryStatus, TempUnit } from './telemetry/types';
 import {
   SEED_BEANS,
@@ -56,6 +60,9 @@ export function App() {
 
   const [theme, setTheme] = useState<'tokyo-night' | 'tokyo-day'>('tokyo-night');
   const [unit, setUnit] = useState<TempUnit>('F');
+  const [debugEnabled, setDebugEnabled] = useState<boolean>(() =>
+    isDebugTelemetryEnabled()
+  );
 
   // Roast session state
   const [beans] = useState<BeanRecord[]>(SEED_BEANS);
@@ -367,6 +374,12 @@ export function App() {
         onToggleTheme={() =>
           setTheme((t) => (t === 'tokyo-night' ? 'tokyo-day' : 'tokyo-night'))
         }
+        debugEnabled={debugEnabled}
+        onToggleDebug={() => {
+          const next = !debugEnabled;
+          setDebugTelemetryEnabled(next);
+          setDebugEnabled(next);
+        }}
       />
 
       {activeView === 'console' && (
