@@ -1,0 +1,744 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pause, Play, RotateCcw, Upload, X } from 'lucide-react';
+import { Header, type AppView } from './components/Header';
+import { TelemetryStrip } from './components/TelemetryStrip';
+import { RoastChart } from './components/RoastChart';
+import { MilestoneBar } from './components/MilestoneBar';
+import { BeanLibraryView } from './components/BeanLibraryView';
+import { RoastArchiveView } from './components/RoastArchiveView';
+import {
+  AlogReplaySource,
+  BUNDLED_ALOG_SAMPLES,
+} from './telemetry/AlogReplaySource';
+import { PicoSerialSource } from './telemetry/PicoSerialSource';
+import { Phidget1048Source } from './telemetry/Phidget1048Source';
+import type { TelemetrySource, TelemetryStatus, TempUnit } from './telemetry/types';
+import {
+  SEED_BEANS,
+  type BeanRecord,
+  type MilestoneKey,
+  type RoastMilestones,
+  type RoastRecord,
+  type TelemetryPoint,
+} from './types/roast';
+import {
+  computePhaseMetrics,
+  convertTemp,
+  recomputeRoRSeries,
+} from './utils/roastMath';
+
+const EMPTY_MILESTONES: RoastMilestones = {
+  charge: null,
+  turningPoint: null,
+  dryEnd: null,
+  firstCrack: null,
+  secondCrack: null,
+  drop: null,
+};
+
+export function App() {
+  const alogSourceRef = useRef<AlogReplaySource | null>(null);
+  if (!alogSourceRef.current) alogSourceRef.current = new AlogReplaySource();
+
+  const sources: TelemetrySource[] = useMemo(
+    () => [
+      alogSourceRef.current!,
+      new PicoSerialSource(),
+      new Phidget1048Source(),
+    ],
+    []
+  );
+
+  const [activeView, setActiveView] = useState<AppView>('console');
+  const [activeSourceId, setActiveSourceId] = useState<string>('alog-sim');
+  const [status, setStatus] = useState<TelemetryStatus>('disconnected');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [theme, setTheme] = useState<'tokyo-night' | 'tokyo-day'>('tokyo-night');
+  const [unit, setUnit] = useState<TempUnit>('F');
+
+  // Roast session state
+  const [beans] = useState<BeanRecord[]>(SEED_BEANS);
+  const [selectedBeanId, setSelectedBeanId] = useState<string>(SEED_BEANS[0].id);
+  const [chargeGrams, setChargeGrams] = useState<number>(250);
+  const [rorWindow, setRorWindow] = useState<number>(30);
+  const [useEma, setUseEma] = useState<boolean>(true);
+  const [showET, setShowET] = useState<boolean>(true);
+
+  const [telemetry, setTelemetry] = useState<TelemetryPoint[]>([]);
+  const [milestones, setMilestones] = useState<RoastMilestones>(EMPTY_MILESTONES);
+  const [tpManualOverride, setTpManualOverride] = useState<boolean>(false);
+
+  // Simulator controls
+  const [selectedSampleUrl, setSelectedSampleUrl] = useState<string>(
+    BUNDLED_ALOG_SAMPLES[0].url
+  );
+  const [customSampleName, setCustomSampleName] = useState<string | null>(null);
+  const [simSpeed, setSimSpeed] = useState<number>(10);
+  const [simPaused, setSimPaused] = useState<boolean>(false);
+
+  // Archive & Ghost
+  const [roasts, setRoasts] = useState<RoastRecord[]>([]);
+  const [ghostRoast, setGhostRoast] = useState<RoastRecord | null>(null);
+
+  // Drop / Save modal
+  const [showSaveModal, setShowSaveModal] = useState<boolean>(false);
+  const [dropGrams, setDropGrams] = useState<string>('214');
+  const [rating, setRating] = useState<number>(5);
+  const [tastingNotes, setTastingNotes] = useState<string>('');
+
+  const activeSource = useMemo(
+    () => sources.find((s) => s.id === activeSourceId) ?? sources[0],
+    [sources, activeSourceId]
+  );
+
+  // Apply theme to document root
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  // Subscribe to active source status & readings
+  useEffect(() => {
+    setStatus(activeSource.getStatus());
+    setErrorMessage(activeSource.getErrorMessage());
+
+    const unsubStatus = activeSource.onStatusChange((nextStatus, err) => {
+      setStatus(nextStatus);
+      setErrorMessage(err ?? null);
+    });
+
+    const unsubReading = activeSource.onReading((reading) => {
+      if ('error' in reading && reading.error) {
+        setErrorMessage(`Sensor error: ${reading.error}`);
+        return;
+      }
+      if ('temp' in reading) {
+        const bt = convertTemp(reading.temp, reading.unit, unit);
+        const et =
+          reading.et !== undefined
+            ? convertTemp(reading.et, reading.unit, unit)
+            : undefined;
+
+        setTelemetry((prev) => {
+          const nextT = prev.length === 0 ? 0 : prev[prev.length - 1].t + 1;
+          const nextPoints = recomputeRoRSeries(
+            [...prev, { t: nextT, bt: Number(bt.toFixed(2)), et, ror: null }],
+            rorWindow,
+            useEma
+          );
+          return nextPoints;
+        });
+      }
+    });
+
+    return () => {
+      unsubStatus();
+      unsubReading();
+    };
+  }, [activeSource, unit, rorWindow, useEma]);
+
+  // Recompute RoR when window or EMA changes
+  useEffect(() => {
+    setTelemetry((prev) =>
+      prev.length > 0 ? recomputeRoRSeries(prev, rorWindow, useEma) : prev
+    );
+  }, [rorWindow, useEma]);
+
+  // Auto-detect Turning Point (lowest BT after Charge) unless manually overridden
+  useEffect(() => {
+    if (tpManualOverride || telemetry.length === 0) return;
+    const chargeT = milestones.charge?.t ?? 0;
+    const afterCharge = telemetry.filter((p) => p.t >= chargeT);
+    if (afterCharge.length === 0) return;
+
+    let minPt = afterCharge[0];
+    for (const pt of afterCharge) {
+      if (pt.bt < minPt.bt) minPt = pt;
+    }
+    setMilestones((prev) => {
+      if (
+        prev.turningPoint &&
+        prev.turningPoint.t === minPt.t &&
+        prev.turningPoint.bt === minPt.bt
+      ) {
+        return prev;
+      }
+      return { ...prev, turningPoint: { t: minPt.t, bt: minPt.bt } };
+    });
+  }, [telemetry, milestones.charge, tpManualOverride]);
+
+  const handleToggleUnit = () => {
+    const nextUnit: TempUnit = unit === 'C' ? 'F' : 'C';
+    setTelemetry((prev) =>
+      recomputeRoRSeries(
+        prev.map((p) => ({
+          ...p,
+          bt: Number(convertTemp(p.bt, unit, nextUnit).toFixed(2)),
+          et:
+            p.et !== undefined
+              ? Number(convertTemp(p.et, unit, nextUnit).toFixed(2))
+              : undefined,
+        })),
+        rorWindow,
+        useEma
+      )
+    );
+    setMilestones((prev) => {
+      const conv = (m: RoastMilestones['charge']) =>
+        m ? { ...m, bt: Number(convertTemp(m.bt, unit, nextUnit).toFixed(2)) } : null;
+      return {
+        charge: conv(prev.charge),
+        turningPoint: conv(prev.turningPoint),
+        dryEnd: conv(prev.dryEnd),
+        firstCrack: conv(prev.firstCrack),
+        secondCrack: conv(prev.secondCrack),
+        drop: conv(prev.drop),
+      };
+    });
+    setUnit(nextUnit);
+  };
+
+  const handleToggleConnect = async () => {
+    if (status === 'connected') {
+      await activeSource.disconnect();
+    } else {
+      setTelemetry([]);
+      setMilestones(EMPTY_MILESTONES);
+      setTpManualOverride(false);
+      await activeSource.connect();
+    }
+  };
+
+  const handleStampMilestone = useCallback(
+    (key: MilestoneKey) => {
+      const latest = telemetry[telemetry.length - 1];
+      if (!latest) return;
+
+      if (key === 'turningPoint') {
+        setTpManualOverride(true);
+      }
+
+      setMilestones((prev) => ({
+        ...prev,
+        [key]: { t: latest.t, bt: latest.bt },
+      }));
+
+      if (key === 'drop') {
+        if (activeSourceId === 'alog-sim') {
+          alogSourceRef.current?.setPaused(true);
+          setSimPaused(true);
+        }
+        setShowSaveModal(true);
+      }
+    },
+    [telemetry, activeSourceId]
+  );
+
+  // Keyboard shortcuts for milestones
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (activeView !== 'console' || showSaveModal) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const k = e.key.toLowerCase();
+      if (k === '1' || k === 'c') {
+        e.preventDefault();
+        handleStampMilestone('charge');
+      } else if (k === '2' || k === 't') {
+        e.preventDefault();
+        handleStampMilestone('turningPoint');
+      } else if (k === '3' || k === 'd') {
+        e.preventDefault();
+        handleStampMilestone('dryEnd');
+      } else if (k === '4' || k === 'f') {
+        e.preventDefault();
+        handleStampMilestone('firstCrack');
+      } else if (k === '5' || k === 's') {
+        e.preventDefault();
+        handleStampMilestone('secondCrack');
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        if (telemetry.length > 0) {
+          e.preventDefault();
+          handleStampMilestone('drop');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeView, showSaveModal, handleStampMilestone, telemetry.length]);
+
+  const handleUploadAlog = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !alogSourceRef.current) return;
+    const text = await file.text();
+    const profile = alogSourceRef.current.loadFromText(text, file.name);
+    setCustomSampleName(file.name);
+    setUnit(profile.unit);
+    if (status === 'connected') {
+      setTelemetry([]);
+      setMilestones(EMPTY_MILESTONES);
+      setTpManualOverride(false);
+      alogSourceRef.current.restart();
+    }
+  };
+
+  const handleSampleChange = async (url: string) => {
+    setSelectedSampleUrl(url);
+    setCustomSampleName(null);
+    const alog = alogSourceRef.current;
+    if (!alog) return;
+    alog.setSelectedSampleUrl(url);
+    const res = await fetch(url);
+    const text = await res.text();
+    alog.loadFromText(text, url);
+    if (status === 'connected') {
+      setTelemetry([]);
+      setMilestones(EMPTY_MILESTONES);
+      setTpManualOverride(false);
+      alog.restart();
+    }
+  };
+
+  const handleSaveRoast = () => {
+    const latest = telemetry[telemetry.length - 1];
+    const totalSec = milestones.drop?.t ?? latest?.t ?? 0;
+    const phase = computePhaseMetrics(milestones, totalSec);
+    const dropNum = parseFloat(dropGrams);
+    const validDrop = !Number.isNaN(dropNum) && dropNum > 0 ? dropNum : null;
+    const lossPct =
+      validDrop !== null && chargeGrams > 0
+        ? Number((((chargeGrams - validDrop) / chargeGrams) * 100).toFixed(2))
+        : null;
+
+    const record: RoastRecord = {
+      id: `roast_${Date.now()}`,
+      beanId: selectedBeanId,
+      roastDate: new Date().toISOString(),
+      unit,
+      rorWindowSeconds: rorWindow,
+      weights: {
+        chargeGrams,
+        dropGrams: validDrop,
+        weightLossPercent: lossPct,
+      },
+      milestones,
+      summary: {
+        totalDurationSeconds: totalSec,
+        developmentTimeSeconds: phase.developmentSec,
+        developmentTimeRatioPercent: phase.dtrPct,
+        rating,
+        tastingNotes,
+      },
+      telemetry,
+    };
+
+    setRoasts((prev) => [record, ...prev]);
+    setShowSaveModal(false);
+    setTastingNotes('');
+  };
+
+  const latest = telemetry[telemetry.length - 1];
+  const elapsedSeconds = latest?.t ?? 0;
+  const phaseMetrics = computePhaseMetrics(milestones, elapsedSeconds);
+
+  const ghostTelemetryConverted = useMemo(() => {
+    if (!ghostRoast) return undefined;
+    if (ghostRoast.unit === unit) return ghostRoast.telemetry;
+    return ghostRoast.telemetry.map((p) => ({
+      ...p,
+      bt: Number(convertTemp(p.bt, ghostRoast.unit, unit).toFixed(2)),
+    }));
+  }, [ghostRoast, unit]);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header
+        activeView={activeView}
+        onViewChange={setActiveView}
+        sources={sources}
+        activeSourceId={activeSourceId}
+        onSelectSource={(id) => setActiveSourceId(id)}
+        status={status}
+        onToggleConnect={handleToggleConnect}
+        unit={unit}
+        onToggleUnit={handleToggleUnit}
+        theme={theme}
+        onToggleTheme={() =>
+          setTheme((t) => (t === 'tokyo-night' ? 'tokyo-day' : 'tokyo-night'))
+        }
+      />
+
+      {activeView === 'console' && (
+        <main className="flex-1 flex flex-col gap-3 p-4 max-w-[1440px] w-full mx-auto">
+          <TelemetryStrip
+            currentBT={latest?.bt ?? null}
+            currentET={latest?.et ?? null}
+            currentRoR={latest?.ror ?? null}
+            elapsedSeconds={elapsedSeconds}
+            developmentSeconds={phaseMetrics.developmentSec}
+            dtrPercent={phaseMetrics.dtrPct}
+            unit={unit}
+            status={status}
+            sourceName={activeSource.name}
+            errorMessage={errorMessage}
+          />
+
+          {/* Pre-Roast Setup + Simulator Controls Bar */}
+          <div
+            className="rounded-lg px-3.5 py-2.5 border flex flex-wrap items-center justify-between gap-3 text-xs"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                <span style={{ color: 'var(--text-muted)' }}>Bean:</span>
+                <select
+                  value={selectedBeanId}
+                  onChange={(e) => setSelectedBeanId(e.target.value)}
+                  className="rounded px-2 py-1 border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {beans.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5">
+                <span style={{ color: 'var(--text-muted)' }}>Charge (g):</span>
+                <input
+                  type="number"
+                  value={chargeGrams}
+                  onChange={(e) => setChargeGrams(Number(e.target.value) || 0)}
+                  className="w-16 rounded px-2 py-1 border font-mono-tabular outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </label>
+
+              <label className="flex items-center gap-1.5">
+                <span style={{ color: 'var(--text-muted)' }}>RoR:</span>
+                <select
+                  value={rorWindow}
+                  onChange={(e) => setRorWindow(Number(e.target.value))}
+                  className="rounded px-2 py-1 border font-mono-tabular outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <option value={15}>15s</option>
+                  <option value={20}>20s</option>
+                  <option value={30}>30s</option>
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={useEma}
+                  onChange={(e) => setUseEma(e.target.checked)}
+                />
+                <span style={{ color: 'var(--text-subtle)' }}>EMA</span>
+              </label>
+
+              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showET}
+                  onChange={(e) => setShowET(e.target.checked)}
+                />
+                <span style={{ color: 'var(--text-subtle)' }}>Show ET</span>
+              </label>
+
+              {ghostRoast && (
+                <button
+                  type="button"
+                  onClick={() => setGhostRoast(null)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border cursor-pointer"
+                  style={{
+                    borderColor: 'var(--accent-cyan)',
+                    color: 'var(--accent-cyan)',
+                  }}
+                >
+                  Ghost Active <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {activeSourceId === 'alog-sim' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Sample .alog file"
+                  value={customSampleName ? 'custom' : selectedSampleUrl}
+                  onChange={(e) => {
+                    if (e.target.value !== 'custom') {
+                      void handleSampleChange(e.target.value);
+                    }
+                  }}
+                  className="rounded px-2 py-1 border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {BUNDLED_ALOG_SAMPLES.map((s) => (
+                    <option key={s.id} value={s.url}>
+                      {s.label}
+                    </option>
+                  ))}
+                  {customSampleName && (
+                    <option value="custom">{customSampleName}</option>
+                  )}
+                </select>
+
+                <label
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                  }}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Load .alog</span>
+                  <input
+                    type="file"
+                    accept=".alog"
+                    onChange={handleUploadAlog}
+                    className="hidden"
+                  />
+                </label>
+
+                <div className="flex items-center rounded border overflow-hidden" style={{ borderColor: 'var(--border-color)' }}>
+                  {[1, 5, 10, 30].map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => {
+                        setSimSpeed(spd);
+                        alogSourceRef.current?.setSpeed(spd);
+                      }}
+                      className="px-2 py-1 font-mono-tabular cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          simSpeed === spd ? 'var(--bg-elevated)' : 'var(--bg-primary)',
+                        color:
+                          simSpeed === spd ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {spd}x
+                    </button>
+                  ))}
+                </div>
+
+                {status === 'connected' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !simPaused;
+                        setSimPaused(next);
+                        alogSourceRef.current?.setPaused(next);
+                      }}
+                      className="p-1.5 rounded border cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-primary)',
+                        borderColor: 'var(--border-color)',
+                      }}
+                      title={simPaused ? 'Resume' : 'Pause'}
+                    >
+                      {simPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTelemetry([]);
+                        setMilestones(EMPTY_MILESTONES);
+                        setTpManualOverride(false);
+                        setSimPaused(false);
+                        alogSourceRef.current?.restart();
+                      }}
+                      className="p-1.5 rounded border cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-primary)',
+                        borderColor: 'var(--border-color)',
+                      }}
+                      title="Restart Replay"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Main Dual-Axis Chart */}
+          <div
+            className="flex-1 rounded-lg border p-2 flex flex-col min-h-[360px]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <RoastChart
+              telemetry={telemetry}
+              ghostTelemetry={ghostTelemetryConverted}
+              milestones={milestones}
+              unit={unit}
+              theme={theme}
+              showET={showET}
+            />
+          </div>
+
+          {/* Milestone Action Bar */}
+          <MilestoneBar
+            milestones={milestones}
+            phaseMetrics={phaseMetrics}
+            unit={unit}
+            onStamp={handleStampMilestone}
+            disabled={telemetry.length === 0}
+          />
+        </main>
+      )}
+
+      {activeView === 'beans' && (
+        <BeanLibraryView
+          beans={beans}
+          onStartRoastWithBean={(id) => {
+            setSelectedBeanId(id);
+            setActiveView('console');
+          }}
+        />
+      )}
+
+      {activeView === 'archive' && (
+        <RoastArchiveView
+          roasts={roasts}
+          beans={beans}
+          onLoadAsGhost={(roast) => {
+            setGhostRoast(roast);
+            setActiveView('console');
+          }}
+        />
+      )}
+
+      {/* Post-Drop Save Modal */}
+      {showSaveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div
+            className="w-full max-w-md rounded-xl border p-5 space-y-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">Save Completed Roast</h3>
+              <button
+                type="button"
+                onClick={() => setShowSaveModal(false)}
+                className="p-1 rounded cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1">
+                <span style={{ color: 'var(--text-muted)' }}>Drop Weight (g)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={dropGrams}
+                  onChange={(e) => setDropGrams(e.target.value)}
+                  className="w-full rounded px-2.5 py-1.5 border font-mono-tabular outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span style={{ color: 'var(--text-muted)' }}>Rating (1–5)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={rating}
+                  onChange={(e) => setRating(Number(e.target.value) || 5)}
+                  className="w-full rounded px-2.5 py-1.5 border font-mono-tabular outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs">
+              <span style={{ color: 'var(--text-muted)' }}>Tasting / Roast Notes</span>
+              <textarea
+                rows={3}
+                value={tastingNotes}
+                onChange={(e) => setTastingNotes(e.target.value)}
+                placeholder="Vibrant blueberry, clean cocoa finish..."
+                className="w-full rounded px-2.5 py-1.5 border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-primary)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowSaveModal(false)}
+                className="px-3 py-1.5 rounded-md text-xs border cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-subtle)',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveRoast}
+                className="px-4 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent-green)',
+                  color: '#1a1b26',
+                }}
+              >
+                Save to Archive
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
