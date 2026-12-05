@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Upload, X } from 'lucide-react';
+import { Ghost, Pause, Play, RotateCcw, Upload, X } from 'lucide-react';
 import { Header, type AppView } from './components/Header';
 import { TelemetryStrip } from './components/TelemetryStrip';
 import { RoastChart } from './components/RoastChart';
@@ -10,6 +10,7 @@ import {
   AlogReplaySource,
   BUNDLED_ALOG_SAMPLES,
 } from './telemetry/AlogReplaySource';
+import { parseAlog } from './telemetry/alogParser';
 import { PicoSerialSource } from './telemetry/PicoSerialSource';
 import { Phidget1048Source } from './telemetry/Phidget1048Source';
 import {
@@ -87,6 +88,8 @@ export function App() {
   // Archive & Ghost
   const [roasts, setRoasts] = useState<RoastRecord[]>([]);
   const [ghostRoast, setGhostRoast] = useState<RoastRecord | null>(null);
+  const [ghostSelection, setGhostSelection] = useState<string>('none');
+  const ghostFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Drop / Save modal
   const [showSaveModal, setShowSaveModal] = useState<boolean>(false);
@@ -307,6 +310,81 @@ export function App() {
     }
   };
 
+  const loadAlogTextAsGhost = useCallback(
+    (rawText: string, label: string, selectionKey: string) => {
+      const profile = parseAlog(rawText, label);
+      const pts = recomputeRoRSeries(
+        profile.samples.map((s) => ({
+          t: s.t,
+          bt: s.bt,
+          et: s.et,
+          ror: null,
+        })),
+        rorWindow,
+        useEma
+      );
+      const record: RoastRecord = {
+        id: `ghost_${Date.now()}`,
+        beanId: selectedBeanId,
+        roastDate: profile.roastDate || new Date().toISOString(),
+        unit: profile.unit,
+        rorWindowSeconds: rorWindow,
+        weights: { chargeGrams, dropGrams: null, weightLossPercent: null },
+        milestones: EMPTY_MILESTONES,
+        summary: {
+          totalDurationSeconds: pts[pts.length - 1]?.t ?? 0,
+          developmentTimeSeconds: null,
+          developmentTimeRatioPercent: null,
+          rating: null,
+          tastingNotes: label,
+        },
+        telemetry: pts,
+      };
+      setGhostRoast(record);
+      setGhostSelection(selectionKey);
+    },
+    [rorWindow, useEma, selectedBeanId, chargeGrams]
+  );
+
+  const handleGhostSelectChange = async (value: string) => {
+    if (value === 'none') {
+      setGhostRoast(null);
+      setGhostSelection('none');
+      return;
+    }
+    if (value === 'upload') {
+      ghostFileInputRef.current?.click();
+      return;
+    }
+    if (value.startsWith('roast:')) {
+      const id = value.slice('roast:'.length);
+      const found = roasts.find((r) => r.id === id) ?? null;
+      setGhostRoast(found);
+      setGhostSelection(found ? value : 'none');
+      return;
+    }
+    if (value.startsWith('sample:')) {
+      const url = value.slice('sample:'.length);
+      const res = await fetch(url);
+      if (res.ok) {
+        const text = await res.text();
+        const label =
+          BUNDLED_ALOG_SAMPLES.find((s) => s.url === url)?.label ?? url;
+        loadAlogTextAsGhost(text, label, value);
+      }
+    }
+  };
+
+  const handleUploadGhostAlog = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text();
+    loadAlogTextAsGhost(text, file.name, `file:${file.name}`);
+  };
+
   const handleSaveRoast = () => {
     const latest = telemetry[telemetry.length - 1];
     const totalSec = milestones.drop?.t ?? latest?.t ?? 0;
@@ -352,9 +430,11 @@ export function App() {
   const ghostTelemetryConverted = useMemo(() => {
     if (!ghostRoast) return undefined;
     if (ghostRoast.unit === unit) return ghostRoast.telemetry;
+    const rorScale = unit === 'F' ? 9 / 5 : 5 / 9;
     return ghostRoast.telemetry.map((p) => ({
       ...p,
       bt: Number(convertTemp(p.bt, ghostRoast.unit, unit).toFixed(2)),
+      ror: p.ror !== null ? Number((p.ror * rorScale).toFixed(2)) : null,
     }));
   }, [ghostRoast, unit]);
 
@@ -477,17 +557,80 @@ export function App() {
                 <span style={{ color: 'var(--text-subtle)' }}>Show ET</span>
               </label>
 
+              <label className="flex items-center gap-1.5">
+                <Ghost
+                  className="w-3.5 h-3.5"
+                  style={{
+                    color: ghostRoast ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                  }}
+                />
+                <span style={{ color: 'var(--text-muted)' }}>Ghost:</span>
+                <select
+                  aria-label="Ghost Reference Roast"
+                  value={ghostSelection}
+                  onChange={(e) => void handleGhostSelectChange(e.target.value)}
+                  className="max-w-[200px] rounded px-2 py-1 border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-primary)',
+                    borderColor: ghostRoast
+                      ? 'var(--accent-cyan)'
+                      : 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <option value="none">None</option>
+                  {roasts.length > 0 && (
+                    <optgroup label="Saved Roasts">
+                      {roasts.map((r) => (
+                        <option key={r.id} value={`roast:${r.id}`}>
+                          {beans.find((b) => b.id === r.beanId)?.name ?? r.beanId} (
+                          {new Date(r.roastDate).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                          )
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Sample .alog Profiles">
+                    {BUNDLED_ALOG_SAMPLES.map((s) => (
+                      <option key={s.id} value={`sample:${s.url}`}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {ghostSelection.startsWith('file:') && (
+                    <option value={ghostSelection}>
+                      {ghostSelection.slice('file:'.length)}
+                    </option>
+                  )}
+                  <option value="upload">+ Load .alog file...</option>
+                </select>
+                <input
+                  ref={ghostFileInputRef}
+                  type="file"
+                  accept=".alog"
+                  onChange={handleUploadGhostAlog}
+                  className="hidden"
+                />
+              </label>
+
               {ghostRoast && (
                 <button
                   type="button"
-                  onClick={() => setGhostRoast(null)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded border cursor-pointer"
+                  onClick={() => {
+                    setGhostRoast(null);
+                    setGhostSelection('none');
+                  }}
+                  title="Clear Ghost Overlay"
+                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded border cursor-pointer"
                   style={{
                     borderColor: 'var(--accent-cyan)',
                     color: 'var(--accent-cyan)',
                   }}
                 >
-                  Ghost Active <X className="w-3 h-3" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
             </div>
@@ -645,6 +788,7 @@ export function App() {
           beans={beans}
           onLoadAsGhost={(roast) => {
             setGhostRoast(roast);
+            setGhostSelection(`roast:${roast.id}`);
             setActiveView('console');
           }}
         />

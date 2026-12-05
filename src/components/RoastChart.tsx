@@ -41,8 +41,9 @@ export function RoastChart({
     const borderColor = getCssVar('--border-color', '#414868');
     const btColor = getCssVar('--bt-color', '#ff9e64');
     const rorColor = getCssVar('--ror-color', '#7aa2f7');
-    const etColor = getCssVar('--et-color', '#bb9af7');
-    const ghostColor = getCssVar('--ghost-color', 'rgba(125, 207, 255, 0.3)');
+    const etColor = getCssVar('--et-color', '#f7768e');
+    const ghostColor = getCssVar('--ghost-color', 'rgba(219, 109, 40, 0.55)');
+    const ghostRorColor = getCssVar('--ghost-ror-color', 'rgba(122, 162, 247, 0.35)');
     const accentGreen = getCssVar('--accent-green', '#9ece6a');
     const accentRed = getCssVar('--accent-red', '#f7768e');
     const accentYellow = getCssVar('--accent-yellow', '#e0af68');
@@ -68,7 +69,7 @@ export function RoastChart({
             if (items.length === 0) return;
 
             ctx.save();
-            ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.font = '700 33px ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.textBaseline = 'top';
 
             for (const item of items) {
@@ -76,8 +77,8 @@ export function RoastChart({
               if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
 
               ctx.strokeStyle = item.color;
-              ctx.lineWidth = 1.5;
-              ctx.setLineDash([4, 4]);
+              ctx.lineWidth = 2;
+              ctx.setLineDash([6, 6]);
               ctx.beginPath();
               ctx.moveTo(x, u.bbox.top);
               ctx.lineTo(x, u.bbox.top + u.bbox.height);
@@ -85,10 +86,10 @@ export function RoastChart({
 
               ctx.setLineDash([]);
               ctx.fillStyle = item.color;
-              const padX = 4;
+              const padX = 8;
               const textW = ctx.measureText(item.label).width;
-              const labelX = Math.min(x + 4, u.bbox.left + u.bbox.width - textW - padX * 2);
-              ctx.fillText(item.label, labelX, u.bbox.top + 6);
+              const labelX = Math.min(x + 8, u.bbox.left + u.bbox.width - textW - padX);
+              ctx.fillText(item.label, labelX, u.bbox.top + 8);
             }
             ctx.restore();
           },
@@ -166,8 +167,7 @@ export function RoastChart({
           label: 'ET',
           scale: 'bt',
           stroke: etColor,
-          width: 1.5,
-          dash: [4, 4],
+          width: 2,
           show: showET,
           value: (_u, v) => (v == null ? '--' : `${v.toFixed(1)}°${unit}`),
         },
@@ -176,9 +176,18 @@ export function RoastChart({
           scale: 'bt',
           stroke: ghostColor,
           width: 2,
-          dash: [6, 4],
+          dash: [2, 4],
           show: Boolean(ghostTelemetry && ghostTelemetry.length > 0),
           value: (_u, v) => (v == null ? '--' : `${v.toFixed(1)}°${unit}`),
+        },
+        {
+          label: 'Ghost RoR',
+          scale: 'ror',
+          stroke: ghostRorColor,
+          width: 1.75,
+          dash: [3, 4],
+          show: Boolean(ghostTelemetry && ghostTelemetry.length > 0),
+          value: (_u, v) => (v == null ? '--' : `${v.toFixed(1)}°/m`),
         },
       ],
       plugins: [milestonePlugin],
@@ -187,7 +196,7 @@ export function RoastChart({
     // Unused variable check guard for textPrimary
     void textPrimary;
 
-    const plot = new uPlot(opts, [[], [], [], [], []], container);
+    const plot = new uPlot(opts, [[], [], [], [], [], []], container);
     plotRef.current = plot;
 
     let lastW = initW;
@@ -221,7 +230,7 @@ export function RoastChart({
     // Merge live telemetry and optional ghost telemetry along integer seconds
     const maxLen = Math.max(telemetry.length, ghostTelemetry?.length ?? 0);
     if (maxLen === 0) {
-      plot.setData([[], [], [], [], []]);
+      plot.setData([[], [], [], [], [], []]);
       return;
     }
 
@@ -230,6 +239,7 @@ export function RoastChart({
     const rors: (number | null)[] = [];
     const ets: (number | null)[] = [];
     const ghostBts: (number | null)[] = [];
+    const ghostRors: (number | null)[] = [];
 
     for (let i = 0; i < maxLen; i++) {
       const live = telemetry[i];
@@ -240,15 +250,16 @@ export function RoastChart({
       rors.push(live ? live.ror : null);
       ets.push(live?.et ?? null);
       ghostBts.push(ghost ? ghost.bt : null);
+      ghostRors.push(ghost ? ghost.ror : null);
     }
 
-    plot.setData([xs, bts, rors, ets, ghostBts]);
-  }, [telemetry, ghostTelemetry, milestones]);
+    plot.setData([xs, bts, rors, ets, ghostBts, ghostRors]);
+  }, [telemetry, ghostTelemetry, milestones, theme, unit, showET]);
 
   return (
     <div className="relative w-full flex-1 min-h-[380px] overflow-hidden">
       <div ref={containerRef} className="absolute inset-0" />
-      {telemetry.length === 0 && (
+      {telemetry.length === 0 && (!ghostTelemetry || ghostTelemetry.length === 0) && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
           <p className="text-sm font-medium" style={{ color: 'var(--text-subtle)' }}>
             Select a telemetry source and click <strong style={{ color: 'var(--text-primary)' }}>Connect</strong> to start streaming 1 Hz roast data.
