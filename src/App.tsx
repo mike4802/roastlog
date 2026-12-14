@@ -531,6 +531,24 @@ export function App() {
     }
   };
 
+  const handleDeleteRoast = async (id: string) => {
+    setRoasts((prev) => prev.filter((r) => r.id !== id));
+    if (ghostSelection === `roast:${id}`) {
+      setGhostRoast(null);
+      setGhostSelection('none');
+    }
+    try {
+      const res = await fetch(`/api/roasts/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        setErrorMessage(`Failed to delete roast from server (${res.status})`);
+      }
+    } catch {
+      setErrorMessage('Failed to reach server API when deleting roast');
+    }
+  };
+
   const latest = telemetry[telemetry.length - 1];
   const elapsedSeconds = latest?.t ?? 0;
   const phaseMetrics = computePhaseMetrics(milestones, elapsedSeconds);
@@ -931,6 +949,7 @@ export function App() {
             setGhostSelection(`roast:${roast.id}`);
             setActiveView('console');
           }}
+          onDeleteRoast={handleDeleteRoast}
         />
       )}
 

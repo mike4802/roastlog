@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Download, Ghost, Star } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Ghost, Star, Trash2, X } from 'lucide-react';
 import type { BeanRecord, RoastRecord } from '../types/roast';
 import { formatDuration, formatTemp } from '../utils/roastMath';
 import { RoastChart } from './RoastChart';
@@ -9,6 +9,7 @@ interface RoastArchiveViewProps {
   beans: BeanRecord[];
   theme: 'tokyo-night' | 'tokyo-day';
   onLoadAsGhost: (roast: RoastRecord) => void;
+  onDeleteRoast: (id: string) => void | Promise<void>;
 }
 
 export function RoastArchiveView({
@@ -16,9 +17,11 @@ export function RoastArchiveView({
   beans,
   theme,
   onLoadAsGhost,
+  onDeleteRoast,
 }: RoastArchiveViewProps) {
   const beanMap = new Map(beans.map((b) => [b.id, b.name]));
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<RoastRecord | null>(null);
 
   const handleExportJson = (roast: RoastRecord) => {
     const bundle = {
@@ -141,6 +144,20 @@ export function RoastArchiveView({
                       <Download className="w-3.5 h-3.5" />
                       Export JSON
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDelete(roast)}
+                      title="Delete roast from archive"
+                      aria-label="Delete roast from archive"
+                      className="inline-flex items-center justify-center p-1.5 rounded-md border cursor-pointer transition-opacity hover:opacity-80"
+                      style={{
+                        backgroundColor: 'var(--bg-primary)',
+                        borderColor: 'var(--border-color)',
+                        color: 'var(--accent-red)',
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
@@ -175,6 +192,67 @@ export function RoastArchiveView({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div
+            className="w-full max-w-sm rounded-xl border p-5 space-y-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">Delete Roast</h3>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="p-1 rounded cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs" style={{ color: 'var(--text-primary)' }}>
+              Are you sure you want to delete this roast from the archive?
+            </p>
+            <div className="text-[11px] font-mono-tabular" style={{ color: 'var(--text-subtle)' }}>
+              {beanMap.get(pendingDelete.beanId) ?? pendingDelete.beanId} ·{' '}
+              {new Date(pendingDelete.roastDate).toLocaleString()}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="px-3 py-1.5 rounded-md text-xs border cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-primary)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-subtle)',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = pendingDelete.id;
+                  setPendingDelete(null);
+                  if (expandedId === id) setExpandedId(null);
+                  void onDeleteRoast(id);
+                }}
+                className="px-4 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent-red)',
+                  color: '#1a1b26',
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
