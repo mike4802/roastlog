@@ -33,13 +33,13 @@ export function MilestoneBar({
 }: MilestoneBarProps) {
   return (
     <div
-      className="rounded-lg p-3 border flex flex-col gap-2.5"
+      className="rounded-lg p-2 border flex flex-col gap-1.5"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-color)',
       }}
     >
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
         {BUTTONS.map((btn) => {
           const stamped = milestones[btn.key];
           return (
@@ -48,7 +48,7 @@ export function MilestoneBar({
               type="button"
               onClick={() => onStamp(btn.key)}
               disabled={disabled}
-              className="flex flex-col items-start justify-between px-3 py-2 rounded-md border text-left transition-all cursor-pointer disabled:opacity-50"
+              className="flex flex-col items-start justify-between px-2.5 py-1.5 rounded-md border text-left transition-all cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: stamped ? 'var(--bg-elevated)' : 'var(--bg-primary)',
                 borderColor: stamped ? btn.accent : 'var(--border-color)',
@@ -69,7 +69,7 @@ export function MilestoneBar({
                   {btn.shortcut}
                 </kbd>
               </div>
-              <div className="text-[11px] font-mono-tabular mt-1" style={{ color: 'var(--text-subtle)' }}>
+              <div className="text-[11px] font-mono-tabular mt-0.5" style={{ color: 'var(--text-subtle)' }}>
                 {stamped
                   ? `${formatDuration(stamped.t)} @ ${formatTemp(stamped.bt, unit)}`
                   : 'Tap to stamp'}
@@ -81,7 +81,7 @@ export function MilestoneBar({
 
       {/* Phase Breakdown Bar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t text-xs font-mono-tabular"
+        className="flex flex-wrap items-center justify-between gap-4 pt-1.5 border-t text-xs font-mono-tabular"
         style={{ borderColor: 'var(--border-color)', color: 'var(--text-subtle)' }}
       >
         <div className="flex flex-wrap items-center gap-4">

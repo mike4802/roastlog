@@ -117,7 +117,7 @@ export function RoastChart({
     };
 
     const initW = Math.max(300, container.clientWidth || 800);
-    const initH = Math.max(260, (container.clientHeight || 420) - 44);
+    const initH = Math.max(140, (container.clientHeight || 320) - 52);
 
     const opts: uPlot.Options = {
       width: initW,
@@ -223,7 +223,7 @@ export function RoastChart({
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const nextW = Math.max(300, Math.floor(entry.contentRect.width));
-        const nextH = Math.max(260, Math.floor(entry.contentRect.height) - 44);
+        const nextH = Math.max(140, Math.floor(entry.contentRect.height) - 52);
         if (Math.abs(nextW - lastW) > 1 || Math.abs(nextH - lastH) > 1) {
           lastW = nextW;
           lastH = nextH;
@@ -276,7 +276,7 @@ export function RoastChart({
   }, [telemetry, ghostTelemetry, milestones, theme, unit, showET]);
 
   return (
-    <div className="relative w-full flex-1 min-h-[380px] overflow-hidden">
+    <div className="relative w-full flex-1 min-h-0 overflow-hidden">
       <div ref={containerRef} className="absolute inset-0" />
       {telemetry.length === 0 && (!ghostTelemetry || ghostTelemetry.length === 0) && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">

@@ -42,17 +42,17 @@ export function TelemetryStrip({
           : 'var(--text-muted)';
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
       {/* Current BT */}
       <div
-        className="rounded-lg px-4 py-2.5 border"
+        className="rounded-lg px-3 py-1.5 border"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
           Bean Temp (BT)
         </span>
         <div
-          className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5"
+          className="text-xl sm:text-2xl font-bold font-mono-tabular mt-0.5"
           style={{ color: 'var(--bt-color)' }}
         >
           {formatTemp(currentBT, unit)}
@@ -61,14 +61,14 @@ export function TelemetryStrip({
 
       {/* Current ET */}
       <div
-        className="rounded-lg px-4 py-2.5 border"
+        className="rounded-lg px-3 py-1.5 border"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
           Exhaust Temp (ET)
         </span>
         <div
-          className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5"
+          className="text-xl sm:text-2xl font-bold font-mono-tabular mt-0.5"
           style={{ color: 'var(--et-color)' }}
         >
           {formatTemp(currentET, unit)}
@@ -77,18 +77,18 @@ export function TelemetryStrip({
 
       {/* Current RoR */}
       <div
-        className="rounded-lg px-4 py-2.5 border"
+        className="rounded-lg px-3 py-1.5 border"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
           Rate of Rise (RoR)
         </span>
         <div
-          className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5"
+          className="text-xl sm:text-2xl font-bold font-mono-tabular mt-0.5"
           style={{ color: 'var(--ror-color)' }}
         >
           {currentRoR !== null ? `${currentRoR.toFixed(1)}` : '---'}
-          <span className="text-sm font-normal ml-1" style={{ color: 'var(--text-subtle)' }}>
+          <span className="text-xs font-normal ml-1" style={{ color: 'var(--text-subtle)' }}>
             °{unit}/m
           </span>
         </div>
@@ -96,7 +96,7 @@ export function TelemetryStrip({
 
       {/* Elapsed Timer */}
       <div
-        className="rounded-lg px-4 py-2.5 border"
+        className="rounded-lg px-3 py-1.5 border"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <div className="flex items-center justify-between">
@@ -109,21 +109,21 @@ export function TelemetryStrip({
             </span>
           )}
         </div>
-        <div className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5">
+        <div className="text-xl sm:text-2xl font-bold font-mono-tabular mt-0.5">
           {formatDuration(elapsedSeconds)}
         </div>
       </div>
 
       {/* DTR % */}
       <div
-        className="rounded-lg px-4 py-2.5 border"
+        className="rounded-lg px-3 py-1.5 border"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
           Dev Time Ratio (DTR)
         </span>
         <div
-          className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5"
+          className="text-xl sm:text-2xl font-bold font-mono-tabular mt-0.5"
           style={{ color: dtrPercent !== null ? 'var(--accent-green)' : 'var(--text-muted)' }}
         >
           {dtrPercent !== null ? `${dtrPercent.toFixed(1)}%` : '--.-%'}
@@ -132,7 +132,7 @@ export function TelemetryStrip({
 
       {/* Connection Status */}
       <div
-        className="rounded-lg px-4 py-2.5 border flex flex-col justify-between"
+        className="rounded-lg px-3 py-1.5 border flex flex-col justify-between"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>

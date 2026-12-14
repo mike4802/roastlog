@@ -547,7 +547,7 @@ export function App() {
   }, [ghostRoast, unit]);
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={activeView === 'console' ? 'h-dvh flex flex-col overflow-hidden' : 'min-h-screen flex flex-col'}>
       <Header
         activeView={activeView}
         onViewChange={setActiveView}
@@ -573,10 +573,10 @@ export function App() {
       />
 
       {activeView === 'console' && (
-        <main className="flex-1 flex flex-col gap-3 p-4 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 min-h-0 flex flex-col gap-2 p-2.5 max-w-[1440px] w-full mx-auto">
           <TelemetryStrip
-            currentBT={latest?.bt ?? liveReading?.bt ?? null}
-            currentET={latest?.et ?? liveReading?.et ?? null}
+            currentBT={liveReading?.bt ?? latest?.bt ?? null}
+            currentET={liveReading?.et ?? latest?.et ?? null}
             currentRoR={latest?.ror ?? null}
             elapsedSeconds={elapsedSeconds}
             developmentSeconds={phaseMetrics.developmentSec}
@@ -592,7 +592,7 @@ export function App() {
 
           {/* Pre-Roast Setup + Simulator Controls Bar */}
           <div
-            className="rounded-lg px-3.5 py-2.5 border flex flex-wrap items-center justify-between gap-3 text-xs"
+            className="rounded-lg px-3 py-1.5 border flex flex-wrap items-center justify-between gap-2 text-xs"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-color)',
@@ -857,7 +857,7 @@ export function App() {
 
           {/* Main Dual-Axis Chart */}
           <div
-            className="relative flex-1 rounded-lg border p-2 flex flex-col min-h-[360px]"
+            className="relative flex-1 min-h-0 overflow-hidden rounded-lg border p-2 flex flex-col"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-color)',

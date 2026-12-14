@@ -49,7 +49,7 @@ export function Header({
 
   return (
     <header
-      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b"
+      className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-color)',
