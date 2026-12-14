@@ -1,4 +1,4 @@
-import { Flame, Moon, Sun, Usb, Archive, Coffee, Activity, Bug } from 'lucide-react';
+import { Flame, Moon, Sun, Usb, Archive, Coffee, Activity, Bug, Play, Square } from 'lucide-react';
 import type { TelemetrySource, TelemetryStatus, TempUnit } from '../telemetry/types';
 
 export type AppView = 'console' | 'beans' | 'archive';
@@ -11,6 +11,8 @@ interface HeaderProps {
   onSelectSource: (id: string) => void;
   status: TelemetryStatus;
   onToggleConnect: () => void;
+  isRecording: boolean;
+  onToggleRecording: () => void;
   unit: TempUnit;
   onToggleUnit: () => void;
   theme: 'tokyo-night' | 'tokyo-day';
@@ -27,6 +29,8 @@ export function Header({
   onSelectSource,
   status,
   onToggleConnect,
+  isRecording,
+  onToggleRecording,
   unit,
   onToggleUnit,
   theme,
@@ -138,6 +142,41 @@ export function Header({
               }}
             />
             {isConnecting ? 'Connecting...' : isConnected ? 'Disconnect' : 'Connect'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleRecording}
+            disabled={!isConnected}
+            title={
+              !isConnected
+                ? 'Connect a telemetry source first'
+                : isRecording
+                  ? 'Stop recording telemetry'
+                  : 'Start recording telemetry to chart'
+            }
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{
+              backgroundColor: isRecording
+                ? 'var(--accent-yellow)'
+                : isConnected
+                  ? 'var(--accent-cyan)'
+                  : 'var(--bg-elevated)',
+              color: isConnected ? '#1a1b26' : 'var(--text-muted)',
+              border: isConnected ? 'none' : '1px solid var(--border-color)',
+            }}
+          >
+            {isRecording ? (
+              <>
+                <Square className="w-3.5 h-3.5 fill-current" />
+                Stop
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Start
+              </>
+            )}
           </button>
         </div>
 

@@ -58,6 +58,12 @@ export function App() {
   const [activeSourceId, setActiveSourceId] = useState<string>('alog-sim');
   const [status, setStatus] = useState<TelemetryStatus>('disconnected');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState<boolean>(false);
+  const isRecordingRef = useRef<boolean>(false);
+  isRecordingRef.current = isRecording;
+  const [liveReading, setLiveReading] = useState<{ bt: number; et?: number } | null>(null);
+  const [readingCount, setReadingCount] = useState<number>(0);
+  const [lastReadingAt, setLastReadingAt] = useState<string | null>(null);
 
   const [theme, setTheme] = useState<'tokyo-night' | 'tokyo-day'>('tokyo-night');
   const [unit, setUnit] = useState<TempUnit>('F');
@@ -75,7 +81,6 @@ export function App() {
 
   const [telemetry, setTelemetry] = useState<TelemetryPoint[]>([]);
   const [milestones, setMilestones] = useState<RoastMilestones>(EMPTY_MILESTONES);
-  const [tpManualOverride, setTpManualOverride] = useState<boolean>(false);
 
   // Simulator controls
   const [selectedSampleUrl, setSelectedSampleUrl] = useState<string>(
@@ -115,6 +120,14 @@ export function App() {
     const unsubStatus = activeSource.onStatusChange((nextStatus, err) => {
       setStatus(nextStatus);
       setErrorMessage(err ?? null);
+      if (nextStatus === 'disconnected') {
+        setIsRecording(false);
+        setLiveReading(null);
+        setReadingCount(0);
+        setLastReadingAt(null);
+      } else if (nextStatus === 'error') {
+        setIsRecording(false);
+      }
     });
 
     const unsubReading = activeSource.onReading((reading) => {
@@ -128,6 +141,22 @@ export function App() {
           reading.et !== undefined
             ? convertTemp(reading.et, reading.unit, unit)
             : undefined;
+
+        setLiveReading({
+          bt: Number(bt.toFixed(2)),
+          et: et !== undefined ? Number(et.toFixed(2)) : undefined,
+        });
+        setReadingCount((c) => c + 1);
+        setLastReadingAt(
+          new Date().toLocaleTimeString([], {
+            hour12: false,
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })
+        );
+
+        if (!isRecordingRef.current) return;
 
         setTelemetry((prev) => {
           const nextT = prev.length === 0 ? 0 : prev[prev.length - 1].t + 1;
@@ -154,28 +183,42 @@ export function App() {
     );
   }, [rorWindow, useEma]);
 
-  // Auto-detect Turning Point (lowest BT after Charge) unless manually overridden
+  // Guard against accidental trackpad swipe-back, refresh, or tab close while connected/recording
   useEffect(() => {
-    if (tpManualOverride || telemetry.length === 0) return;
-    const chargeT = milestones.charge?.t ?? 0;
-    const afterCharge = telemetry.filter((p) => p.t >= chargeT);
-    if (afterCharge.length === 0) return;
+    const isActive = status === 'connected' || isRecording;
+    if (!isActive) return;
 
-    let minPt = afterCharge[0];
-    for (const pt of afterCharge) {
-      if (pt.bt < minPt.bt) minPt = pt;
-    }
-    setMilestones((prev) => {
-      if (
-        prev.turningPoint &&
-        prev.turningPoint.t === minPt.t &&
-        prev.turningPoint.bt === minPt.bt
-      ) {
-        return prev;
+    const confirmMsg = 'Roast in progress! Are you sure you want to leave this page?';
+
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = confirmMsg;
+      return confirmMsg;
+    };
+
+    window.history.pushState({ roastGuard: true }, '');
+    const onPopState = () => {
+      if (window.confirm(confirmMsg)) {
+        void activeSource.disconnect();
+        window.history.back();
+      } else {
+        window.history.pushState({ roastGuard: true }, '');
       }
-      return { ...prev, turningPoint: { t: minPt.t, bt: minPt.bt } };
-    });
-  }, [telemetry, milestones.charge, tpManualOverride]);
+    };
+
+    const onPageHide = () => {
+      void activeSource.disconnect();
+    };
+
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [status, isRecording, activeSource]);
 
   const handleToggleUnit = () => {
     const nextUnit: TempUnit = unit === 'C' ? 'F' : 'C';
@@ -205,17 +248,56 @@ export function App() {
         drop: conv(prev.drop),
       };
     });
+    setLiveReading((prev) =>
+      prev
+        ? {
+            bt: Number(convertTemp(prev.bt, unit, nextUnit).toFixed(2)),
+            et:
+              prev.et !== undefined
+                ? Number(convertTemp(prev.et, unit, nextUnit).toFixed(2))
+                : undefined,
+          }
+        : null
+    );
     setUnit(nextUnit);
   };
 
   const handleToggleConnect = async () => {
     if (status === 'connected') {
+      setIsRecording(false);
+      setLiveReading(null);
+      setReadingCount(0);
+      setLastReadingAt(null);
       await activeSource.disconnect();
+    } else {
+      setIsRecording(false);
+      setLiveReading(null);
+      setReadingCount(0);
+      setLastReadingAt(null);
+      await activeSource.connect();
+      if (activeSourceId === 'alog-sim') {
+        alogSourceRef.current?.setPaused(true);
+        setSimPaused(true);
+      }
+    }
+  };
+
+  const handleToggleRecording = () => {
+    if (status !== 'connected') return;
+    if (isRecording) {
+      setIsRecording(false);
+      if (activeSourceId === 'alog-sim') {
+        alogSourceRef.current?.setPaused(true);
+        setSimPaused(true);
+      }
     } else {
       setTelemetry([]);
       setMilestones(EMPTY_MILESTONES);
-      setTpManualOverride(false);
-      await activeSource.connect();
+      setIsRecording(true);
+      if (activeSourceId === 'alog-sim') {
+        setSimPaused(false);
+        alogSourceRef.current?.restart();
+      }
     }
   };
 
@@ -224,16 +306,13 @@ export function App() {
       const latest = telemetry[telemetry.length - 1];
       if (!latest) return;
 
-      if (key === 'turningPoint') {
-        setTpManualOverride(true);
-      }
-
       setMilestones((prev) => ({
         ...prev,
         [key]: { t: latest.t, bt: latest.bt },
       }));
 
       if (key === 'drop') {
+        setIsRecording(false);
         if (activeSourceId === 'alog-sim') {
           alogSourceRef.current?.setPaused(true);
           setSimPaused(true);
@@ -288,7 +367,6 @@ export function App() {
     if (status === 'connected') {
       setTelemetry([]);
       setMilestones(EMPTY_MILESTONES);
-      setTpManualOverride(false);
       alogSourceRef.current.restart();
     }
   };
@@ -305,7 +383,6 @@ export function App() {
     if (status === 'connected') {
       setTelemetry([]);
       setMilestones(EMPTY_MILESTONES);
-      setTpManualOverride(false);
       alog.restart();
     }
   };
@@ -448,6 +525,8 @@ export function App() {
         onSelectSource={(id) => setActiveSourceId(id)}
         status={status}
         onToggleConnect={handleToggleConnect}
+        isRecording={isRecording}
+        onToggleRecording={handleToggleRecording}
         unit={unit}
         onToggleUnit={handleToggleUnit}
         theme={theme}
@@ -465,14 +544,17 @@ export function App() {
       {activeView === 'console' && (
         <main className="flex-1 flex flex-col gap-3 p-4 max-w-[1440px] w-full mx-auto">
           <TelemetryStrip
-            currentBT={latest?.bt ?? null}
-            currentET={latest?.et ?? null}
+            currentBT={latest?.bt ?? liveReading?.bt ?? null}
+            currentET={latest?.et ?? liveReading?.et ?? null}
             currentRoR={latest?.ror ?? null}
             elapsedSeconds={elapsedSeconds}
             developmentSeconds={phaseMetrics.developmentSec}
             dtrPercent={phaseMetrics.dtrPct}
             unit={unit}
             status={status}
+            isRecording={isRecording}
+            readingCount={readingCount}
+            lastReadingAt={lastReadingAt}
             sourceName={activeSource.name}
             errorMessage={errorMessage}
           />
@@ -724,7 +806,6 @@ export function App() {
                       onClick={() => {
                         setTelemetry([]);
                         setMilestones(EMPTY_MILESTONES);
-                        setTpManualOverride(false);
                         setSimPaused(false);
                         alogSourceRef.current?.restart();
                       }}
@@ -745,7 +826,7 @@ export function App() {
 
           {/* Main Dual-Axis Chart */}
           <div
-            className="flex-1 rounded-lg border p-2 flex flex-col min-h-[360px]"
+            className="relative flex-1 rounded-lg border p-2 flex flex-col min-h-[360px]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-color)',
@@ -759,6 +840,33 @@ export function App() {
               theme={theme}
               showET={showET}
             />
+            {status === 'connected' && !isRecording && telemetry.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+                <div
+                  className="pointer-events-auto flex flex-col items-center gap-3 rounded-lg border px-6 py-4 text-center shadow-lg"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-color)',
+                  }}
+                >
+                  <div className="text-xs font-medium" style={{ color: 'var(--text-subtle)' }}>
+                    Hardware connected in standby. Click below when you&apos;re ready to start the roast.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleRecording}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--accent-cyan)',
+                      color: '#1a1b26',
+                    }}
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    Start Recording
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Milestone Action Bar */}

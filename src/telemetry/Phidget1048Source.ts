@@ -166,6 +166,16 @@ export class Phidget1048Source implements TelemetrySource {
       });
       this.setStatus('connected', `${dev.productName ?? 'Phidget 1048_2'} (CH0=BT, CH1=ET)`);
       this.loopPromise = this.readLoop(inEndpoint.endpointNumber, inEndpoint.packetSize || 64);
+
+      window.setTimeout(() => {
+        if (this.keepReading && this.status === 'connected' && this.packetCount === 0) {
+          debugLog('Phidget1048 WebUSB', 'No packets received after 3s on ep=', inEndpoint.endpointNumber);
+          this.setStatus(
+            'connected',
+            'No USB packets received — unplug & replug Phidget USB, then reconnect'
+          );
+        }
+      }, 3000);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to open Phidget via WebUSB';
       this.setStatus('error', msg);
@@ -237,6 +247,9 @@ export class Phidget1048Source implements TelemetrySource {
         if (res.status === 'ok' && res.data && res.data.byteLength >= 21) {
           this.packetCount++;
           this.handlePacket(res.data);
+        } else if (res.status === 'stall') {
+          debugLog('Phidget1048 WebUSB', 'readLoop(): endpoint stalled, clearing halt');
+          await this.device.clearHalt('in', endpointNumber).catch(() => {});
         }
       } catch (err) {
         debugLog('Phidget1048 WebUSB', 'readLoop() catch:', err, 'keepReading=', this.keepReading);

@@ -10,6 +10,9 @@ interface TelemetryStripProps {
   dtrPercent: number | null;
   unit: TempUnit;
   status: TelemetryStatus;
+  isRecording: boolean;
+  readingCount: number;
+  lastReadingAt: string | null;
   sourceName: string;
   errorMessage: string | null;
 }
@@ -23,6 +26,9 @@ export function TelemetryStrip({
   dtrPercent,
   unit,
   status,
+  isRecording,
+  readingCount,
+  lastReadingAt,
   sourceName,
   errorMessage,
 }: TelemetryStripProps) {
@@ -36,27 +42,36 @@ export function TelemetryStrip({
           : 'var(--text-muted)';
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       {/* Current BT */}
       <div
         className="rounded-lg px-4 py-2.5 border"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
-            Bean Temp (BT)
-          </span>
-          {currentET !== null && (
-            <span className="text-[11px] font-mono-tabular" style={{ color: 'var(--et-color)' }}>
-              ET {formatTemp(currentET, unit)}
-            </span>
-          )}
-        </div>
+        <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+          Bean Temp (BT)
+        </span>
         <div
           className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5"
           style={{ color: 'var(--bt-color)' }}
         >
           {formatTemp(currentBT, unit)}
+        </div>
+      </div>
+
+      {/* Current ET */}
+      <div
+        className="rounded-lg px-4 py-2.5 border"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+      >
+        <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+          Exhaust Temp (ET)
+        </span>
+        <div
+          className="text-2xl sm:text-3xl font-bold font-mono-tabular mt-0.5"
+          style={{ color: 'var(--et-color)' }}
+        >
+          {formatTemp(currentET, unit)}
         </div>
       </div>
 
@@ -117,7 +132,7 @@ export function TelemetryStrip({
 
       {/* Connection Status */}
       <div
-        className="col-span-2 sm:col-span-1 rounded-lg px-4 py-2.5 border flex flex-col justify-between"
+        className="rounded-lg px-4 py-2.5 border flex flex-col justify-between"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
       >
         <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
@@ -129,15 +144,36 @@ export function TelemetryStrip({
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: statusColor }}
             />
-            <span className="text-xs font-semibold capitalize truncate">{status}</span>
+            <span className="text-xs font-semibold capitalize truncate">
+              {status === 'connected'
+                ? isRecording
+                  ? 'Recording'
+                  : 'Standby'
+                : status}
+            </span>
           </div>
           <div
             className="text-[11px] truncate mt-0.5"
             title={errorMessage ?? sourceName}
-            style={{ color: errorMessage ? 'var(--accent-red)' : 'var(--text-subtle)' }}
+            style={{
+              color:
+                status === 'error' || errorMessage?.startsWith('Sensor error:')
+                  ? 'var(--accent-red)'
+                  : 'var(--text-subtle)',
+            }}
           >
             {errorMessage ?? sourceName}
           </div>
+          {status === 'connected' && (
+            <div
+              className="text-[10px] font-mono-tabular truncate mt-0.5"
+              style={{ color: readingCount > 0 ? 'var(--accent-cyan)' : 'var(--accent-yellow)' }}
+            >
+              {readingCount > 0
+                ? `RX #${readingCount}${lastReadingAt ? ` · ${lastReadingAt}` : ''}`
+                : 'Waiting for data...'}
+            </div>
+          )}
         </div>
       </div>
     </div>

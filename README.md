@@ -6,7 +6,7 @@ A minimalist, browser-based coffee roast console built with React, TypeScript, V
 
 RoastLog (`roast-logger`) is a client-side web application for logging, visualizing, and replaying coffee roasts in real time:
 
-- **Live Console**: Real-time Bean Temperature (BT), Environmental Temperature (ET), and Rate of Rise (RoR) charting powered by `uPlot`, with milestone stamping (Charge, Turning Point, Dry End, First Crack, Second Crack, Drop), phase/development-time-ratio metrics, and Ghost Roast curve overlays.
+- **Live Console**: Real-time Bean Temperature (BT), Exhaust Temperature (ET), and Rate of Rise (RoR) charting powered by `uPlot`, with milestone stamping (Charge, Turning Point, Dry End, First Crack, Second Crack, Drop), phase/development-time-ratio metrics, and Ghost Roast curve overlays.
 - **Multiple Telemetry Sources**:
   - **Artisan `.alog` Simulator** (`alog-sim`): Replays bundled sample profiles (`public/samples/*.alog`) or uploaded `.alog` files at 1x or accelerated speeds.
   - **Raspberry Pi Pico (Web Serial)** (`pico-serial`): Connects over USB CDC Serial at `115200` baud expecting newline-delimited JSON.
