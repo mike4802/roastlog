@@ -1,8 +1,22 @@
 services:
+  api:
+    image: node:alpine
+    container_name: roastlog-api
+    restart: unless-stopped
+    command: ["node", "/app/index.mjs"]
+    environment:
+      - PORT=3001
+      - DATA_DIR=/data
+    volumes:
+      - ./server:/app:ro
+      - roast_data:/data
+
   roastlog:
     image: caddy:alpine
     container_name: roastlog
     restart: unless-stopped
+    depends_on:
+      - api
     ports:
       - "8080:80"
       - "8443:443"
@@ -15,3 +29,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  roast_data:

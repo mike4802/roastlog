@@ -2,9 +2,16 @@
 	tls internal {
 		on_demand
 	}
-	root * /srv
-	encode gzip
-	file_server
+
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+
+	handle {
+		root * /srv
+		encode gzip
+		file_server
+	}
 }
 
 :80 {

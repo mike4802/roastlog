@@ -1,15 +1,24 @@
-import { Download, Ghost } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Download, Ghost, Star } from 'lucide-react';
 import type { BeanRecord, RoastRecord } from '../types/roast';
 import { formatDuration, formatTemp } from '../utils/roastMath';
+import { RoastChart } from './RoastChart';
 
 interface RoastArchiveViewProps {
   roasts: RoastRecord[];
   beans: BeanRecord[];
+  theme: 'tokyo-night' | 'tokyo-day';
   onLoadAsGhost: (roast: RoastRecord) => void;
 }
 
-export function RoastArchiveView({ roasts, beans, onLoadAsGhost }: RoastArchiveViewProps) {
+export function RoastArchiveView({
+  roasts,
+  beans,
+  theme,
+  onLoadAsGhost,
+}: RoastArchiveViewProps) {
   const beanMap = new Map(beans.map((b) => [b.id, b.name]));
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const handleExportJson = (roast: RoastRecord) => {
     const bundle = {
@@ -31,7 +40,7 @@ export function RoastArchiveView({ roasts, beans, onLoadAsGhost }: RoastArchiveV
       <div>
         <h2 className="text-lg font-bold">Roast Archive</h2>
         <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
-          Completed roasts from this session. Load any roast as a Ghost overlay or export as canonical v1.0.0 JSON.
+          Saved roasts stored centrally. Inspect charts &amp; notes, load any roast as a Ghost overlay, or export as canonical v1.0.0 JSON.
         </p>
       </div>
 
@@ -46,63 +55,126 @@ export function RoastArchiveView({ roasts, beans, onLoadAsGhost }: RoastArchiveV
         </div>
       ) : (
         <div className="space-y-3">
-          {roasts.map((roast) => (
-            <div
-              key={roast.id}
-              className="rounded-lg p-4 border flex flex-wrap items-center justify-between gap-4"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm">
-                    {beanMap.get(roast.beanId) ?? roast.beanId}
-                  </span>
-                  <span className="text-xs font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
-                    {new Date(roast.roastDate).toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-4 text-xs font-mono-tabular" style={{ color: 'var(--text-subtle)' }}>
-                  <span>Time: {formatDuration(roast.summary.totalDurationSeconds)}</span>
-                  <span>DTR: {roast.summary.developmentTimeRatioPercent ?? '--'}%</span>
-                  <span>
-                    Drop: {formatTemp(roast.milestones.drop?.bt, roast.unit)}
-                  </span>
-                  <span>
-                    Loss: {roast.weights.weightLossPercent ?? '--'}%
-                  </span>
-                </div>
-              </div>
+          {roasts.map((roast) => {
+            const isExpanded = expandedId === roast.id;
+            return (
+              <div
+                key={roast.id}
+                className="rounded-lg p-4 border space-y-3"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-sm">
+                        {beanMap.get(roast.beanId) ?? roast.beanId}
+                      </span>
+                      <span className="text-xs font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
+                        {new Date(roast.roastDate).toLocaleString()}
+                      </span>
+                      {roast.summary.rating !== null && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-mono-tabular px-1.5 py-0.5 rounded"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--accent-yellow)',
+                          }}
+                        >
+                          <Star className="w-3 h-3 fill-current" />
+                          {roast.summary.rating}/5
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 text-xs font-mono-tabular" style={{ color: 'var(--text-subtle)' }}>
+                      <span>Time: {formatDuration(roast.summary.totalDurationSeconds)}</span>
+                      <span>DTR: {roast.summary.developmentTimeRatioPercent ?? '--'}%</span>
+                      <span>Drop: {formatTemp(roast.milestones.drop?.bt, roast.unit)}</span>
+                      <span>
+                        Weight: {roast.weights.chargeGrams}g → {roast.weights.dropGrams ?? '--'}g ({roast.weights.weightLossPercent ?? '--'}% loss)
+                      </span>
+                    </div>
+                    {roast.summary.tastingNotes && (
+                      <p className="text-xs pt-0.5" style={{ color: 'var(--text-primary)' }}>
+                        <span style={{ color: 'var(--text-muted)' }}>Notes: </span>
+                        {roast.summary.tastingNotes}
+                      </p>
+                    )}
+                  </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onLoadAsGhost(roast)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-primary)',
-                    borderColor: 'var(--border-color)',
-                    color: 'var(--accent-cyan)',
-                  }}
-                >
-                  <Ghost className="w-3.5 h-3.5" />
-                  Load as Ghost
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleExportJson(roast)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-primary)',
-                    borderColor: 'var(--border-color)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export JSON
-                </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : roast.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer"
+                      style={{
+                        backgroundColor: isExpanded ? 'var(--bg-elevated)' : 'var(--bg-primary)',
+                        borderColor: isExpanded ? 'var(--accent-cyan)' : 'var(--border-color)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      {isExpanded ? 'Hide Chart' : 'View Chart'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onLoadAsGhost(roast)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-primary)',
+                        borderColor: 'var(--border-color)',
+                        color: 'var(--accent-cyan)',
+                      }}
+                    >
+                      <Ghost className="w-3.5 h-3.5" />
+                      Load as Ghost
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExportJson(roast)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-primary)',
+                        borderColor: 'var(--border-color)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export JSON
+                    </button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div
+                    className="pt-3 border-t space-y-3"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    <div
+                      className="rounded-lg border p-2 h-[300px] flex flex-col"
+                      style={{ backgroundColor: 'var(--bg-primary)', borderColor: 'var(--border-color)' }}
+                    >
+                      <RoastChart
+                        telemetry={roast.telemetry}
+                        milestones={roast.milestones}
+                        unit={roast.unit}
+                        theme={theme}
+                        showET={true}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono-tabular" style={{ color: 'var(--text-subtle)' }}>
+                      <span>Charge: {roast.milestones.charge ? `${formatDuration(roast.milestones.charge.t)} @ ${formatTemp(roast.milestones.charge.bt, roast.unit)}` : '--'}</span>
+                      <span>TP: {roast.milestones.turningPoint ? `${formatDuration(roast.milestones.turningPoint.t)} @ ${formatTemp(roast.milestones.turningPoint.bt, roast.unit)}` : '--'}</span>
+                      <span>Dry End: {roast.milestones.dryEnd ? `${formatDuration(roast.milestones.dryEnd.t)} @ ${formatTemp(roast.milestones.dryEnd.bt, roast.unit)}` : '--'}</span>
+                      <span>1C: {roast.milestones.firstCrack ? `${formatDuration(roast.milestones.firstCrack.t)} @ ${formatTemp(roast.milestones.firstCrack.bt, roast.unit)}` : '--'}</span>
+                      <span>2C: {roast.milestones.secondCrack ? `${formatDuration(roast.milestones.secondCrack.t)} @ ${formatTemp(roast.milestones.secondCrack.bt, roast.unit)}` : '--'}</span>
+                      <span>Drop: {roast.milestones.drop ? `${formatDuration(roast.milestones.drop.t)} @ ${formatTemp(roast.milestones.drop.bt, roast.unit)}` : '--'}</span>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

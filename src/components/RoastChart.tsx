@@ -69,16 +69,23 @@ export function RoastChart({
             if (items.length === 0) return;
 
             ctx.save();
-            ctx.font = '700 33px ui-monospace, SFMono-Regular, Menlo, monospace';
+            const dpr = window.devicePixelRatio || 1;
+            const fontPx = Math.round(11 * dpr);
+            const rowHeight = Math.round(15 * dpr);
+            const padX = Math.round(5 * dpr);
+            const padY = Math.round(6 * dpr);
+            ctx.font = `700 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
             ctx.textBaseline = 'top';
+
+            const rowRightEdges: number[] = [];
 
             for (const item of items) {
               const x = u.valToPos(item.t, 'x', true);
               if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
 
               ctx.strokeStyle = item.color;
-              ctx.lineWidth = 2;
-              ctx.setLineDash([6, 6]);
+              ctx.lineWidth = Math.max(1, Math.round(1.5 * dpr));
+              ctx.setLineDash([Math.round(4 * dpr), Math.round(4 * dpr)]);
               ctx.beginPath();
               ctx.moveTo(x, u.bbox.top);
               ctx.lineTo(x, u.bbox.top + u.bbox.height);
@@ -86,10 +93,22 @@ export function RoastChart({
 
               ctx.setLineDash([]);
               ctx.fillStyle = item.color;
-              const padX = 8;
               const textW = ctx.measureText(item.label).width;
-              const labelX = Math.min(x + 8, u.bbox.left + u.bbox.width - textW - padX);
-              ctx.fillText(item.label, labelX, u.bbox.top + 8);
+              const labelX = Math.min(
+                x + padX,
+                u.bbox.left + u.bbox.width - textW - padX
+              );
+
+              let row = 0;
+              while (
+                row < rowRightEdges.length &&
+                labelX < rowRightEdges[row] + padX
+              ) {
+                row++;
+              }
+              rowRightEdges[row] = labelX + textW;
+
+              ctx.fillText(item.label, labelX, u.bbox.top + padY + row * rowHeight);
             }
             ctx.restore();
           },

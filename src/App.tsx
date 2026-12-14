@@ -112,6 +112,24 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Load saved roasts from central server storage on startup
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/roasts')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data)) {
+          setRoasts(data as RoastRecord[]);
+        }
+      })
+      .catch(() => {
+        // Ignore if running standalone without backend API
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Subscribe to active source status & readings
   useEffect(() => {
     setStatus(activeSource.getStatus());
@@ -462,7 +480,7 @@ export function App() {
     loadAlogTextAsGhost(text, file.name, `file:${file.name}`);
   };
 
-  const handleSaveRoast = () => {
+  const handleSaveRoast = async () => {
     const latest = telemetry[telemetry.length - 1];
     const totalSec = milestones.drop?.t ?? latest?.t ?? 0;
     const phase = computePhaseMetrics(milestones, totalSec);
@@ -498,6 +516,19 @@ export function App() {
     setRoasts((prev) => [record, ...prev]);
     setShowSaveModal(false);
     setTastingNotes('');
+
+    try {
+      const res = await fetch('/api/roasts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record),
+      });
+      if (!res.ok) {
+        setErrorMessage(`Failed to save roast to server (${res.status})`);
+      }
+    } catch {
+      setErrorMessage('Failed to reach server API when saving roast');
+    }
   };
 
   const latest = telemetry[telemetry.length - 1];
@@ -894,6 +925,7 @@ export function App() {
         <RoastArchiveView
           roasts={roasts}
           beans={beans}
+          theme={theme}
           onLoadAsGhost={(roast) => {
             setGhostRoast(roast);
             setGhostSelection(`roast:${roast.id}`);
@@ -923,6 +955,26 @@ export function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            <label className="block space-y-1 text-xs">
+              <span style={{ color: 'var(--text-muted)' }}>Bean</span>
+              <select
+                value={selectedBeanId}
+                onChange={(e) => setSelectedBeanId(e.target.value)}
+                className="w-full rounded px-2.5 py-1.5 border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-primary)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {beans.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
