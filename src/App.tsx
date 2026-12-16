@@ -101,6 +101,7 @@ export function App() {
   const [dropGrams, setDropGrams] = useState<string>('214');
   const [rating, setRating] = useState<number>(5);
   const [tastingNotes, setTastingNotes] = useState<string>('');
+  const [unsavedRoast, setUnsavedRoast] = useState<RoastRecord | null>(null);
 
   const activeSource = useMemo(
     () => sources.find((s) => s.id === activeSourceId) ?? sources[0],
@@ -472,6 +473,11 @@ export function App() {
         rorWindow,
         useEma
       );
+      const findBtAt = (t?: number) => {
+        if (t === undefined) return null;
+        const pt = pts.find((p) => p.t >= t) ?? pts[pts.length - 1];
+        return pt ? { t, bt: pt.bt } : null;
+      };
       const record: RoastRecord = {
         id: `ghost_${Date.now()}`,
         beanId: selectedBeanId,
@@ -479,7 +485,14 @@ export function App() {
         unit: profile.unit,
         rorWindowSeconds: rorWindow,
         weights: { chargeGrams, dropGrams: null, weightLossPercent: null },
-        milestones: EMPTY_MILESTONES,
+        milestones: {
+          charge: findBtAt(profile.milestones.charge),
+          turningPoint: null,
+          dryEnd: findBtAt(profile.milestones.dryEnd),
+          firstCrack: findBtAt(profile.milestones.firstCrack),
+          secondCrack: findBtAt(profile.milestones.secondCrack),
+          drop: findBtAt(profile.milestones.drop),
+        },
         summary: {
           totalDurationSeconds: pts[pts.length - 1]?.t ?? 0,
           developmentTimeSeconds: null,
@@ -534,6 +547,25 @@ export function App() {
     loadAlogTextAsGhost(text, file.name, `file:${file.name}`);
   };
 
+  const syncRoastToServer = async (record: RoastRecord) => {
+    try {
+      const res = await fetch('/api/roasts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record),
+      });
+      if (!res.ok) {
+        setUnsavedRoast(record);
+        setErrorMessage(`Failed to save roast to server (${res.status})`);
+      } else {
+        setUnsavedRoast(null);
+      }
+    } catch {
+      setUnsavedRoast(record);
+      setErrorMessage('Failed to reach server API when saving roast');
+    }
+  };
+
   const handleSaveRoast = async () => {
     const latest = telemetry[telemetry.length - 1];
     const totalSec = milestones.drop?.t ?? latest?.t ?? 0;
@@ -570,19 +602,7 @@ export function App() {
     setRoasts((prev) => [record, ...prev]);
     setShowSaveModal(false);
     setTastingNotes('');
-
-    try {
-      const res = await fetch('/api/roasts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(record),
-      });
-      if (!res.ok) {
-        setErrorMessage(`Failed to save roast to server (${res.status})`);
-      }
-    } catch {
-      setErrorMessage('Failed to reach server API when saving roast');
-    }
+    await syncRoastToServer(record);
   };
 
   const handleAddBean = async (bean: BeanRecord) => {
@@ -660,6 +680,40 @@ export function App() {
           setDebugEnabled(next);
         }}
       />
+
+      {unsavedRoast && (
+        <div
+          className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            backgroundColor: 'rgba(247, 118, 142, 0.14)',
+            borderColor: 'var(--accent-red)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span>
+            <strong style={{ color: 'var(--accent-red)' }}>Server save failed:</strong>{' '}
+            Roast is only in browser memory right now (is the host Mac awake?).
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void syncRoastToServer(unsavedRoast)}
+              className="px-2.5 py-1 rounded font-semibold cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-red)', color: '#1a1b26' }}
+            >
+              Retry Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setUnsavedRoast(null)}
+              className="px-2 py-1 rounded border cursor-pointer"
+              style={{ borderColor: 'var(--border-color)', color: 'var(--text-subtle)' }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {activeView === 'console' && (
         <main className="flex-1 min-h-0 flex flex-col gap-2 p-2.5 max-w-[1440px] w-full mx-auto">
@@ -956,6 +1010,7 @@ export function App() {
               telemetry={telemetry}
               ghostTelemetry={ghostTelemetryConverted}
               milestones={milestones}
+              ghostMilestones={ghostRoast?.milestones}
               unit={unit}
               theme={theme}
               showET={showET}

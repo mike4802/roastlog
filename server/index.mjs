@@ -75,12 +75,16 @@ const server = http.createServer(async (req, res) => {
       const raw = await readBody(req);
       const record = JSON.parse(raw);
       if (!record || typeof record.id !== 'string' || !Array.isArray(record.telemetry)) {
+        console.warn(`[${new Date().toISOString()}] POST /api/roasts -> 400 Invalid roast record`);
         return sendJson(res, 400, { error: 'Invalid roast record' });
       }
       const roasts = await readJsonArray(ROASTS_FILE);
       const filtered = roasts.filter((r) => r.id !== record.id);
       const next = [record, ...filtered];
       await writeJsonArray(ROASTS_FILE, next);
+      console.log(
+        `[${new Date().toISOString()}] POST /api/roasts id=${record.id} bean=${record.beanId} pts=${record.telemetry.length} total=${next.length}`
+      );
       return sendJson(res, 201, record);
     }
 
@@ -90,6 +94,7 @@ const server = http.createServer(async (req, res) => {
       const roasts = await readJsonArray(ROASTS_FILE);
       const next = roasts.filter((r) => r.id !== id);
       await writeJsonArray(ROASTS_FILE, next);
+      console.log(`[${new Date().toISOString()}] DELETE /api/roasts id=${id} total=${next.length}`);
       return sendJson(res, 200, { deleted: id });
     }
 
@@ -102,12 +107,14 @@ const server = http.createServer(async (req, res) => {
       const raw = await readBody(req);
       const record = JSON.parse(raw);
       if (!record || typeof record.id !== 'string' || typeof record.name !== 'string') {
+        console.warn(`[${new Date().toISOString()}] POST /api/beans -> 400 Invalid bean record`);
         return sendJson(res, 400, { error: 'Invalid bean record' });
       }
       const beans = await readJsonArray(BEANS_FILE);
       const filtered = beans.filter((b) => b.id !== record.id);
       const next = [record, ...filtered];
       await writeJsonArray(BEANS_FILE, next);
+      console.log(`[${new Date().toISOString()}] POST /api/beans id=${record.id} name="${record.name}" total=${next.length}`);
       return sendJson(res, 201, record);
     }
 
@@ -117,6 +124,7 @@ const server = http.createServer(async (req, res) => {
       const beans = await readJsonArray(BEANS_FILE);
       const next = beans.filter((b) => b.id !== id);
       await writeJsonArray(BEANS_FILE, next);
+      console.log(`[${new Date().toISOString()}] DELETE /api/beans id=${id} total=${next.length}`);
       return sendJson(res, 200, { deleted: id });
     }
 

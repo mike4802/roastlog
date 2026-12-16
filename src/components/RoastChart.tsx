@@ -9,6 +9,7 @@ interface RoastChartProps {
   telemetry: TelemetryPoint[];
   ghostTelemetry?: TelemetryPoint[];
   milestones: RoastMilestones;
+  ghostMilestones?: RoastMilestones;
   unit: TempUnit;
   theme: 'tokyo-night' | 'tokyo-day';
   showET?: boolean;
@@ -23,6 +24,7 @@ export function RoastChart({
   telemetry,
   ghostTelemetry,
   milestones,
+  ghostMilestones,
   unit,
   theme,
   showET = true,
@@ -31,6 +33,8 @@ export function RoastChart({
   const plotRef = useRef<uPlot | null>(null);
   const milestonesRef = useRef<RoastMilestones>(milestones);
   milestonesRef.current = milestones;
+  const ghostMilestonesRef = useRef<RoastMilestones | undefined>(ghostMilestones);
+  ghostMilestonesRef.current = ghostMilestones;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -57,60 +61,81 @@ export function RoastChart({
         draw: [
           (u) => {
             const ctx = u.ctx;
-            const m = milestonesRef.current;
-            const items: { label: string; t: number; color: string }[] = [];
-            if (m.charge) items.push({ label: 'CHARGE', t: m.charge.t, color: accentGreen });
-            if (m.turningPoint) items.push({ label: 'TP', t: m.turningPoint.t, color: accentCyan });
-            if (m.dryEnd) items.push({ label: 'DRY', t: m.dryEnd.t, color: accentYellow });
-            if (m.firstCrack) items.push({ label: 'FC', t: m.firstCrack.t, color: btColor });
-            if (m.secondCrack) items.push({ label: 'SC', t: m.secondCrack.t, color: accentRed });
-            if (m.drop) items.push({ label: 'DROP', t: m.drop.t, color: accentRed });
-
-            if (items.length === 0) return;
-
-            ctx.save();
             const dpr = window.devicePixelRatio || 1;
             const fontPx = Math.round(11 * dpr);
             const rowHeight = Math.round(15 * dpr);
             const padX = Math.round(5 * dpr);
             const padY = Math.round(6 * dpr);
-            ctx.font = `700 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-            ctx.textBaseline = 'top';
 
-            const rowRightEdges: number[] = [];
+            const buildItems = (m: RoastMilestones | undefined, isGhost: boolean) => {
+              if (!m) return [];
+              const prefix = isGhost ? 'G:' : '';
+              const suffix = (t: number) => (isGhost ? ` ${formatDuration(t)}` : '');
+              const list: { label: string; t: number; color: string }[] = [];
+              if (m.charge) list.push({ label: `${prefix}CHARGE${suffix(m.charge.t)}`, t: m.charge.t, color: accentGreen });
+              if (m.turningPoint) list.push({ label: `${prefix}TP${suffix(m.turningPoint.t)}`, t: m.turningPoint.t, color: accentCyan });
+              if (m.dryEnd) list.push({ label: `${prefix}DRY${suffix(m.dryEnd.t)}`, t: m.dryEnd.t, color: accentYellow });
+              if (m.firstCrack) list.push({ label: `${prefix}FC${suffix(m.firstCrack.t)}`, t: m.firstCrack.t, color: btColor });
+              if (m.secondCrack) list.push({ label: `${prefix}SC${suffix(m.secondCrack.t)}`, t: m.secondCrack.t, color: accentRed });
+              if (m.drop) list.push({ label: `${prefix}DROP${suffix(m.drop.t)}`, t: m.drop.t, color: accentRed });
+              return list;
+            };
 
-            for (const item of items) {
-              const x = u.valToPos(item.t, 'x', true);
-              if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
+            const drawSet = (
+              items: { label: string; t: number; color: string }[],
+              isGhost: boolean
+            ) => {
+              if (items.length === 0) return;
+              ctx.save();
+              ctx.font = `${isGhost ? 600 : 700} ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+              ctx.textBaseline = isGhost ? 'bottom' : 'top';
+              if (isGhost) ctx.globalAlpha = 0.65;
 
-              ctx.strokeStyle = item.color;
-              ctx.lineWidth = Math.max(1, Math.round(1.5 * dpr));
-              ctx.setLineDash([Math.round(4 * dpr), Math.round(4 * dpr)]);
-              ctx.beginPath();
-              ctx.moveTo(x, u.bbox.top);
-              ctx.lineTo(x, u.bbox.top + u.bbox.height);
-              ctx.stroke();
+              const rowRightEdges: number[] = [];
 
-              ctx.setLineDash([]);
-              ctx.fillStyle = item.color;
-              const textW = ctx.measureText(item.label).width;
-              const labelX = Math.min(
-                x + padX,
-                u.bbox.left + u.bbox.width - textW - padX
-              );
+              for (const item of items) {
+                const x = u.valToPos(item.t, 'x', true);
+                if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
 
-              let row = 0;
-              while (
-                row < rowRightEdges.length &&
-                labelX < rowRightEdges[row] + padX
-              ) {
-                row++;
+                ctx.strokeStyle = item.color;
+                ctx.lineWidth = Math.max(1, Math.round((isGhost ? 1 : 1.5) * dpr));
+                ctx.setLineDash(
+                  isGhost
+                    ? [Math.round(2 * dpr), Math.round(4 * dpr)]
+                    : [Math.round(4 * dpr), Math.round(4 * dpr)]
+                );
+                ctx.beginPath();
+                ctx.moveTo(x, u.bbox.top);
+                ctx.lineTo(x, u.bbox.top + u.bbox.height);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.fillStyle = item.color;
+                const textW = ctx.measureText(item.label).width;
+                const labelX = Math.min(
+                  x + padX,
+                  u.bbox.left + u.bbox.width - textW - padX
+                );
+
+                let row = 0;
+                while (
+                  row < rowRightEdges.length &&
+                  labelX < rowRightEdges[row] + padX
+                ) {
+                  row++;
+                }
+                rowRightEdges[row] = labelX + textW;
+
+                const labelY = isGhost
+                  ? u.bbox.top + u.bbox.height - padY - row * rowHeight
+                  : u.bbox.top + padY + row * rowHeight;
+                ctx.fillText(item.label, labelX, labelY);
               }
-              rowRightEdges[row] = labelX + textW;
+              ctx.restore();
+            };
 
-              ctx.fillText(item.label, labelX, u.bbox.top + padY + row * rowHeight);
-            }
-            ctx.restore();
+            drawSet(buildItems(ghostMilestonesRef.current, true), true);
+            drawSet(buildItems(milestonesRef.current, false), false);
           },
         ],
       },
@@ -137,6 +162,9 @@ export function RoastChart({
         ror: {
           auto: true,
         },
+        dtr: {
+          range: (_u, _min, max) => [0, Math.max(30, Math.ceil((max || 0) / 5) * 5)],
+        },
       },
       axes: [
         {
@@ -161,6 +189,16 @@ export function RoastChart({
           grid: { show: false },
           ticks: { stroke: borderColor, width: 1 },
           size: 56,
+        },
+        {
+          scale: 'dtr',
+          side: 1,
+          label: 'Dev %',
+          stroke: accentGreen,
+          grid: { show: false },
+          ticks: { stroke: borderColor, width: 1 },
+          values: (_u, splits) => splits.map((v) => `${v}%`),
+          size: 52,
         },
       ],
       series: [
@@ -208,6 +246,26 @@ export function RoastChart({
           show: Boolean(ghostTelemetry && ghostTelemetry.length > 0),
           value: (_u, v) => (v == null ? '--' : `${v.toFixed(1)}°/m`),
         },
+        {
+          label: 'Dev %',
+          scale: 'dtr',
+          stroke: accentGreen,
+          width: 2,
+          value: (_u, v) => (v == null ? '--' : `${v.toFixed(1)}%`),
+        },
+        {
+          label: 'Ghost Dev %',
+          scale: 'dtr',
+          stroke: accentGreen,
+          width: 1.5,
+          dash: [2, 4],
+          show: Boolean(
+            ghostTelemetry &&
+              ghostTelemetry.length > 0 &&
+              ghostMilestones?.firstCrack
+          ),
+          value: (_u, v) => (v == null ? '--' : `${v.toFixed(1)}%`),
+        },
       ],
       plugins: [milestonePlugin],
     };
@@ -215,7 +273,7 @@ export function RoastChart({
     // Unused variable check guard for textPrimary
     void textPrimary;
 
-    const plot = new uPlot(opts, [[], [], [], [], [], []], container);
+    const plot = new uPlot(opts, [[], [], [], [], [], [], [], []], container);
     plotRef.current = plot;
 
     let lastW = initW;
@@ -240,7 +298,13 @@ export function RoastChart({
       plot.destroy();
       plotRef.current = null;
     };
-  }, [theme, unit, showET, Boolean(ghostTelemetry && ghostTelemetry.length > 0)]);
+  }, [
+    theme,
+    unit,
+    showET,
+    Boolean(ghostTelemetry && ghostTelemetry.length > 0),
+    Boolean(ghostMilestones?.firstCrack),
+  ]);
 
   useEffect(() => {
     const plot = plotRef.current;
@@ -249,7 +313,7 @@ export function RoastChart({
     // Merge live telemetry and optional ghost telemetry along integer seconds
     const maxLen = Math.max(telemetry.length, ghostTelemetry?.length ?? 0);
     if (maxLen === 0) {
-      plot.setData([[], [], [], [], [], []]);
+      plot.setData([[], [], [], [], [], [], [], []]);
       return;
     }
 
@@ -259,6 +323,22 @@ export function RoastChart({
     const ets: (number | null)[] = [];
     const ghostBts: (number | null)[] = [];
     const ghostRors: (number | null)[] = [];
+    const dtrs: (number | null)[] = [];
+    const ghostDtrs: (number | null)[] = [];
+
+    const liveChargeT = milestones.charge?.t ?? 0;
+    const liveFcT = milestones.firstCrack?.t ?? null;
+    const liveDropT = milestones.drop?.t ?? null;
+
+    const ghostChargeT = ghostMilestones?.charge?.t ?? 0;
+    const ghostFcT = ghostMilestones?.firstCrack?.t ?? null;
+    const ghostDropT = ghostMilestones?.drop?.t ?? null;
+
+    const calcDtr = (t: number, chargeT: number, fcT: number | null, dropT: number | null) => {
+      if (fcT === null || t < fcT || t <= chargeT) return null;
+      if (dropT !== null && t > dropT) return null;
+      return Number((((t - fcT) / (t - chargeT)) * 100).toFixed(1));
+    };
 
     for (let i = 0; i < maxLen; i++) {
       const live = telemetry[i];
@@ -270,10 +350,12 @@ export function RoastChart({
       ets.push(live?.et ?? null);
       ghostBts.push(ghost ? ghost.bt : null);
       ghostRors.push(ghost ? ghost.ror : null);
+      dtrs.push(live ? calcDtr(live.t, liveChargeT, liveFcT, liveDropT) : null);
+      ghostDtrs.push(ghost ? calcDtr(ghost.t, ghostChargeT, ghostFcT, ghostDropT) : null);
     }
 
-    plot.setData([xs, bts, rors, ets, ghostBts, ghostRors]);
-  }, [telemetry, ghostTelemetry, milestones, theme, unit, showET]);
+    plot.setData([xs, bts, rors, ets, ghostBts, ghostRors, dtrs, ghostDtrs]);
+  }, [telemetry, ghostTelemetry, milestones, ghostMilestones, theme, unit, showET]);
 
   return (
     <div className="relative w-full flex-1 min-h-0 overflow-hidden">
