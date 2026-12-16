@@ -54,7 +54,7 @@ export function RoastChart({
     const accentCyan = getCssVar('--accent-cyan', '#7dcfff');
 
     const gridColor =
-      theme === 'tokyo-night' ? 'rgba(65, 72, 104, 0.35)' : 'rgba(150, 153, 163, 0.35)';
+      theme === 'tokyo-night' ? 'rgba(65, 72, 104, 0.35)' : 'rgba(148, 163, 184, 0.35)';
 
     const milestonePlugin: uPlot.Plugin = {
       hooks: {
@@ -89,7 +89,7 @@ export function RoastChart({
               ctx.save();
               ctx.font = `${isGhost ? 600 : 700} ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
               ctx.textBaseline = isGhost ? 'bottom' : 'top';
-              if (isGhost) ctx.globalAlpha = 0.65;
+              if (isGhost) ctx.globalAlpha = theme === 'tokyo-day' ? 0.82 : 0.72;
 
               const rowRightEdges: number[] = [];
 

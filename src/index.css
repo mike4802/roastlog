@@ -21,22 +21,22 @@
 }
 
 [data-theme="tokyo-day"] {
-  --bg-primary: #e1e2e7;
-  --bg-surface: #d5d6db;
-  --bg-elevated: #cbccd2;
-  --border-color: #9699a3;
-  --text-primary: #343b58;
-  --text-muted: #6172b0;
-  --text-subtle: #4c505e;
-  --bt-color: #b15c00;
-  --ror-color: #2e7de9;
-  --et-color: #f52a65;
-  --ghost-color: rgba(138, 66, 0, 0.45);
-  --ghost-ror-color: rgba(46, 125, 233, 0.35);
-  --accent-green: #587539;
-  --accent-red: #f52a65;
-  --accent-yellow: #8c6c3e;
-  --accent-cyan: #007197;
+  --bg-primary: #f3f4f8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #e7eaf2;
+  --border-color: #c4c9d6;
+  --text-primary: #1e2235;
+  --text-muted: #525a75;
+  --text-subtle: #3b425c;
+  --bt-color: #c2410c;
+  --ror-color: #1d4ed8;
+  --et-color: #be123c;
+  --ghost-color: rgba(194, 65, 12, 0.65);
+  --ghost-ror-color: rgba(29, 78, 216, 0.55);
+  --accent-green: #15803d;
+  --accent-red: #be123c;
+  --accent-yellow: #a16207;
+  --accent-cyan: #0e7490;
 }
 
 * {
