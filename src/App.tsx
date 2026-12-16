@@ -72,7 +72,7 @@ export function App() {
   );
 
   // Roast session state
-  const [beans] = useState<BeanRecord[]>(SEED_BEANS);
+  const [beans, setBeans] = useState<BeanRecord[]>(SEED_BEANS);
   const [selectedBeanId, setSelectedBeanId] = useState<string>(SEED_BEANS[0].id);
   const [chargeGrams, setChargeGrams] = useState<number>(250);
   const [rorWindow, setRorWindow] = useState<number>(30);
@@ -112,7 +112,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Load saved roasts from central server storage on startup
+  // Load saved roasts & beans from central server storage on startup
   useEffect(() => {
     let cancelled = false;
     fetch('/api/roasts')
@@ -120,6 +120,18 @@ export function App() {
       .then((data) => {
         if (!cancelled && Array.isArray(data)) {
           setRoasts(data as RoastRecord[]);
+        }
+      })
+      .catch(() => {
+        // Ignore if running standalone without backend API
+      });
+    fetch('/api/beans')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          const customBeans = data as BeanRecord[];
+          const customIds = new Set(customBeans.map((b) => b.id));
+          setBeans([...customBeans, ...SEED_BEANS.filter((b) => !customIds.has(b.id))]);
         }
       })
       .catch(() => {
@@ -237,6 +249,48 @@ export function App() {
       window.removeEventListener('pagehide', onPageHide);
     };
   }, [status, isRecording, activeSource]);
+
+  // Keep the laptop screen/system awake while connected or recording
+  useEffect(() => {
+    const isActive = status === 'connected' || isRecording;
+    if (!isActive || typeof navigator === 'undefined' || !('wakeLock' in navigator)) {
+      return;
+    }
+
+    let sentinel: WakeLockSentinel | null = null;
+    let cancelled = false;
+
+    const requestWakeLock = async () => {
+      try {
+        const lock = await navigator.wakeLock.request('screen');
+        if (cancelled) {
+          await lock.release();
+        } else {
+          sentinel = lock;
+        }
+      } catch {
+        // Ignore if battery saver / browser policy denies wake lock
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !cancelled) {
+        void requestWakeLock();
+      }
+    };
+
+    void requestWakeLock();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
+        sentinel = null;
+      }
+    };
+  }, [status, isRecording]);
 
   const handleToggleUnit = () => {
     const nextUnit: TempUnit = unit === 'C' ? 'F' : 'C';
@@ -528,6 +582,23 @@ export function App() {
       }
     } catch {
       setErrorMessage('Failed to reach server API when saving roast');
+    }
+  };
+
+  const handleAddBean = async (bean: BeanRecord) => {
+    setBeans((prev) => [bean, ...prev.filter((b) => b.id !== bean.id)]);
+    setSelectedBeanId(bean.id);
+    try {
+      const res = await fetch('/api/beans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bean),
+      });
+      if (!res.ok) {
+        setErrorMessage(`Failed to save bean to server (${res.status})`);
+      }
+    } catch {
+      setErrorMessage('Failed to reach server API when saving bean');
     }
   };
 
@@ -936,6 +1007,7 @@ export function App() {
             setSelectedBeanId(id);
             setActiveView('console');
           }}
+          onAddBean={handleAddBean}
         />
       )}
 
